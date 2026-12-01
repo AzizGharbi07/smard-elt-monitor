@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smard_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smard_elt}
+      POSTGRES_USER: ${POSTGRES_USER:-smard_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smard_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smard_app} -d ${POSTGRES_DB:-smard_elt}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: smard_api
+    env_file:
+      - .env.example
+    environment:
+      POSTGRES_HOST: postgres
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
