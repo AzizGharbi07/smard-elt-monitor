@@ -1,0 +1,89 @@
+version: 2
+
+models:
+  - name: mart_hourly_energy_mix
+    description: "Hourly German electricity generation mix, grid load, spot price, and 24h rolling metrics."
+    columns:
+      - name: timestamp_utc
+        description: "Hourly UTC timestamp (grain key)."
+        data_tests:
+          - unique
+          - not_null
+      - name: date_utc
+        description: "UTC calendar date."
+        data_tests:
+          - not_null
+      - name: total_renewable_mwh
+        description: "Sum of biomass, hydropower, wind offshore/onshore, and photovoltaics (MWh)."
+        data_tests:
+          - not_null
+      - name: total_conventional_mwh
+        description: "Sum of brown coal, hard coal, and natural gas generation (MWh)."
+        data_tests:
+          - not_null
+      - name: total_generation_mwh
+        description: "Total electricity generation across tracked sources (MWh)."
+        data_tests:
+          - not_null
+      - name: renewable_share_pct
+        description: "Share of renewables in total generation (%)."
+        data_tests:
+          - not_null
+      - name: is_negative_price
+        description: "Whether the DE-LU day-ahead spot price was below 0 EUR/MWh."
+        data_tests:
+          - not_null
+
+  - name: mart_daily_energy_summary
+    description: "Daily German electricity generation, renewable share, and spot price KPIs."
+    columns:
+      - name: date_utc
+        description: "UTC calendar date (grain key)."
+        data_tests:
+          - unique
+          - not_null
+      - name: hours_observed
+        description: "Number of hourly observations recorded for the date."
+        data_tests:
+          - not_null
+      - name: total_generation_mwh
+        description: "Total daily generation (MWh)."
+        data_tests:
+          - not_null
+      - name: renewable_share_pct
+        description: "Daily renewable share of generation (%)."
+        data_tests:
+          - not_null
+      - name: negative_price_hours
+        description: "Count of hours with negative day-ahead spot prices."
+        data_tests:
+          - not_null
+
+  - name: mart_data_quality_daily
+    description: "Daily ELT pipeline reliability and Pandera quarantine error breakdown."
+    columns:
+      - name: run_date_utc
+        description: "UTC run date (grain key)."
+        data_tests:
+          - unique
+          - not_null
+      - name: total_runs
+        description: "Total ingestion runs started on this date."
+        data_tests:
+          - not_null
+      - name: records_extracted
+        description: "Total raw rows extracted."
+        data_tests:
+          - not_null
+      - name: records_valid
+        description: "Total rows passing Pandera validation."
+        data_tests:
+          - not_null
+      - name: records_quarantined
+        description: "Total rows quarantined."
+        data_tests:
+          - not_null
+      - name: quarantine_rate_pct
+        description: "Percentage of extracted rows routed to quarantine."
+        data_tests:
+          - not_null
