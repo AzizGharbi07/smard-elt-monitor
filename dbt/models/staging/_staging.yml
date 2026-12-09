@@ -1,0 +1,63 @@
+version: 2
+
+models:
+  - name: stg_smard_measurements
+    description: "Cleaned and time-enriched SMARD measurements with energy group classification."
+    columns:
+      - name: measurement_key
+        description: "Deterministic MD5 key over (timestamp_utc, filter_id, region, resolution)."
+        data_tests:
+          - unique
+          - not_null
+      - name: timestamp_utc
+        description: "UTC measurement timestamp."
+        data_tests:
+          - not_null
+      - name: energy_group
+        description: "Derived energy group: renewable, conventional, load, or market."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["renewable", "conventional", "load", "market"]
+      - name: value
+        description: "Numeric measurement value."
+        data_tests:
+          - not_null
+
+  - name: stg_ingestion_runs
+    description: "Staged pipeline execution audit logs with duration and quarantine rate."
+    columns:
+      - name: run_id
+        description: "Unique ingestion run UUID."
+        data_tests:
+          - unique
+          - not_null
+      - name: status
+        description: "Run execution status."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["running", "success", "failed"]
+
+  - name: stg_quarantine_records
+    description: "Staged rejected records with categorized Pandera failure types."
+    columns:
+      - name: quarantine_id
+        description: "Surrogate primary key from quarantine table."
+        data_tests:
+          - unique
+          - not_null
+      - name: record_hash
+        description: "SHA-256 deduplication hash."
+        data_tests:
+          - unique
+          - not_null
+      - name: failure_type
+        description: "Normalized failure category."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["null_value", "non_finite", "out_of_range", "invalid_metadata", "other"]

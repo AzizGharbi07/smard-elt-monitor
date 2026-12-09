@@ -1,0 +1,22 @@
+name: "smard_elt"
+version: "0.1.0"
+config-version: 2
+
+profile: "smard_elt"
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  smard_elt:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

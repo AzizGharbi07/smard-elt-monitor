@@ -90,7 +90,7 @@ def upsert_measurements(
     if valid_df.height == 0:
         return 0
 
-    rows = valid_df.with_columns(pl.lit(run_id).alias("run_id")).to_dicts()
+    rows = [{**row, "run_id": run_id} for row in valid_df.to_dicts()]
     for start in range(0, len(rows), batch_size):
         batch = rows[start : start + batch_size]
         conn.execute(build_measurements_upsert_stmt(batch))

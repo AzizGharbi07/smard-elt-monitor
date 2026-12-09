@@ -1,0 +1,89 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    description: "Validated raw SMARD electricity measurements and ingestion run logs."
+    tables:
+      - name: smard_measurements
+        description: "Idempotent time-series measurements validated by the Pandera quality gate."
+        columns:
+          - name: timestamp_utc
+            description: "UTC measurement timestamp."
+            data_tests:
+              - not_null
+          - name: filter_id
+            description: "Official Bundesnetzagentur SMARD filter identifier."
+            data_tests:
+              - not_null
+          - name: series_name
+            description: "Normalized canonical series name."
+            data_tests:
+              - not_null
+          - name: category
+            description: "Series category: generation, consumption, or price."
+            data_tests:
+              - not_null
+          - name: region
+            description: "Market/grid region (DE or DE-LU)."
+            data_tests:
+              - not_null
+          - name: resolution
+            description: "Time granularity (hour, quarterhour, day)."
+            data_tests:
+              - not_null
+          - name: unit
+            description: "Measurement unit (MWh or EUR/MWh)."
+            data_tests:
+              - not_null
+          - name: value
+            description: "Observed measurement value."
+            data_tests:
+              - not_null
+          - name: run_id
+            description: "Foreign key to raw.ingestion_runs."
+            data_tests:
+              - not_null
+
+      - name: ingestion_runs
+        description: "Audit log of pipeline runs, row counts, and status."
+        columns:
+          - name: run_id
+            description: "Unique UUID of the ingestion run."
+            data_tests:
+              - unique
+              - not_null
+          - name: started_at
+            description: "Run start timestamp in UTC."
+            data_tests:
+              - not_null
+          - name: status
+            description: "Final run status (running, success, failed)."
+            data_tests:
+              - not_null
+
+  - name: quarantine
+    schema: quarantine
+    description: "Rejected SMARD records quarantined by Pandera validation."
+    tables:
+      - name: smard_rejected_records
+        description: "Malformed or out-of-bounds records with SHA-256 deduplication hash and JSONB payload."
+        columns:
+          - name: id
+            description: "Surrogate primary key."
+            data_tests:
+              - unique
+              - not_null
+          - name: record_hash
+            description: "Deterministic SHA-256 hash preventing duplicate quarantine rows."
+            data_tests:
+              - unique
+              - not_null
+          - name: run_id
+            description: "Foreign key to raw.ingestion_runs."
+            data_tests:
+              - not_null
+          - name: failure_reason
+            description: "Semicolon-delimited Pandera failure reasons."
+            data_tests:
+              - not_null

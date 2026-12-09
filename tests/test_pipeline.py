@@ -225,3 +225,73 @@ def test_pipeline_marks_run_failed_on_extraction_error(monkeypatch: pytest.Monke
     run_record = next(iter(store.runs.values()))
     assert run_record["status"] == "failed"
     assert run_record["error_message"] is not None
+
+
+def test_upsert_functions_accept_uuid_run_id_and_batch() -> None:
+    executed_stmts: list[Any] = []
+
+    class StubConn:
+        def execute(self, stmt: Any) -> None:
+            executed_stmts.append(stmt)
+
+    run_id = uuid.uuid4()
+    valid_df = pl.DataFrame(
+        [
+            {
+                "timestamp_utc": REF_TIME,
+                "filter_id": 4068,
+                "series_name": "photovoltaics",
+                "category": "generation",
+                "region": "DE",
+                "resolution": "hour",
+                "unit": "MWh",
+                "value": 120.0,
+            },
+            {
+                "timestamp_utc": datetime(2025, 1, 2, 1, 0, tzinfo=UTC),
+                "filter_id": 4068,
+                "series_name": "photovoltaics",
+                "category": "generation",
+                "region": "DE",
+                "resolution": "hour",
+                "unit": "MWh",
+                "value": 180.0,
+            },
+        ]
+    )
+    quarantine_df = pl.DataFrame(
+        [
+            {
+                "record_hash": "hash1",
+                "filter_id": 4068,
+                "series_name": "photovoltaics",
+                "region": "DE",
+                "resolution": "hour",
+                "raw_timestamp_ms": 1735776000000,
+                "raw_value": -10.0,
+                "failure_reason": "value: in_range",
+                "raw_payload": json.dumps({"value": -10.0}),
+            }
+        ]
+    )
+
+    conn = StubConn()
+    m_count = loader.upsert_measurements(conn, valid_df, run_id, batch_size=1)  # type: ignore[arg-type]
+    q_count = loader.upsert_quarantine(conn, quarantine_df, run_id, batch_size=1)  # type: ignore[arg-type]
+
+    assert m_count == 2
+    assert q_count == 1
+    # 2 batched measurement statements + 1 quarantine statement
+    assert len(executed_stmts) == 3
+
+    dialect = postgresql.dialect()
+    m_sql = str(executed_stmts[0].compile(dialect=dialect))
+    q_sql = str(executed_stmts[2].compile(dialect=dialect))
+    assert "INSERT INTO raw.smard_measurements" in m_sql
+    assert "INSERT INTO quarantine.smard_rejected_records" in q_sql
+
+    m_params = executed_stmts[0].compile(dialect=dialect).params
+    q_params = executed_stmts[2].compile(dialect=dialect).params
+    assert run_id in m_params.values()
+    assert run_id in q_params.values()
+    assert {"value": -10.0} in q_params.values()

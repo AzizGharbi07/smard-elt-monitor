@@ -28,3 +28,79 @@ jobs:
 
       - name: Run tests
         run: uv run pytest --cov=smard_elt
+
+  dbt-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: smard_elt
+          POSTGRES_USER: smard_app
+          POSTGRES_PASSWORD: smard_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smard_app -d smard_elt"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: smard_elt
+      POSTGRES_USER: smard_app
+      POSTGRES_PASSWORD: smard_dev_password
+      POSTGRES_RO_USER: smard_ro
+      POSTGRES_RO_PASSWORD: smard_ro_password
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen --dev
+
+      - name: Initialize PostgreSQL roles and tables
+        run: |
+          uv run python -c "
+          from pathlib import Path
+          import psycopg
+          dsn = 'postgresql://smard_app:smard_dev_password@localhost:5432/smard_elt'
+          with psycopg.connect(dsn, autocommit=True) as conn:
+              for sql_file in sorted(Path('db/init').glob('*.sql')):
+                  conn.execute(sql_file.read_text())
+          "
+
+      - name: Seed deterministic SMARD sample data
+        run: uv run python -m smard_elt.db.seed_sample
+
+      - name: Parse, run, and test dbt models
+        run: |
+          uv run dbt parse --project-dir dbt --profiles-dir dbt
+          uv run dbt run --project-dir dbt --profiles-dir dbt
+          uv run dbt test --project-dir dbt --profiles-dir dbt
+
+      - name: Verify marts and read-only role permissions
+        run: |
+          uv run python -c "
+          import psycopg
+          ro_dsn = 'postgresql://smard_ro:smard_ro_password@localhost:5432/smard_elt'
+          with psycopg.connect(ro_dsn) as conn:
+              hourly = conn.execute('SELECT COUNT(*) FROM marts.mart_hourly_energy_mix').fetchone()[0]
+              daily = conn.execute('SELECT COUNT(*) FROM marts.mart_daily_energy_summary').fetchone()[0]
+              quality = conn.execute('SELECT COUNT(*) FROM marts.mart_data_quality_daily').fetchone()[0]
+              assert hourly == 48, f'Expected 48 hourly rows, got {hourly}'
+              assert daily == 2, f'Expected 2 daily rows, got {daily}'
+              assert quality == 1, f'Expected 1 quality row, got {quality}'
+              try:
+                  conn.execute('DELETE FROM marts.mart_hourly_energy_mix')
+              except psycopg.errors.InsufficientPrivilege:
+                  conn.rollback()
+              else:
+                  raise AssertionError('smard_ro should not be allowed to delete from marts')
+          "
