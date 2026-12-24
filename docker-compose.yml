@@ -17,6 +17,29 @@ services:
       timeout: 5s
       retries: 5
 
+  elt-init:
+    build: .
+    container_name: smard_elt_init
+    env_file:
+      - .env.example
+    environment:
+      POSTGRES_HOST: postgres
+    command:
+      [
+        "uv",
+        "run",
+        "python",
+        "-m",
+        "smard_elt.pipeline_runner",
+        "--chunks",
+        "2",
+        "--fallback-to-sample",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build: .
     container_name: smard_api
@@ -28,6 +51,44 @@ services:
       - "${API_PORT:-8000}:8000"
     depends_on:
       postgres:
+        condition: service_healthy
+      elt-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "uv",
+          "run",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  dashboard:
+    build: .
+    container_name: smard_dashboard
+    environment:
+      API_BASE_URL: http://api:8000
+    command:
+      [
+        "uv",
+        "run",
+        "streamlit",
+        "run",
+        "src/smard_elt/dashboard/app.py",
+        "--server.address=0.0.0.0",
+        "--server.port=8501",
+        "--server.headless=true",
+      ]
+    ports:
+      - "${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      api:
         condition: service_healthy
 
 volumes:
