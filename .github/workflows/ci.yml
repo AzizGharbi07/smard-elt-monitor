@@ -122,3 +122,21 @@ jobs:
           assert len(client.get('/api/v1/quality/runs?limit=20').json()) == 1
           assert len(client.get('/api/v1/quality/quarantine?limit=50').json()) == 2
           "
+
+  security-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run secgate security scan
+        uses: AzizGharbi07/secgate@v1
+        with:
+          path: "."
+          scanners: "secrets,container"
+          fail-on: "high"
+          upload-sarif: "true"
+          sarif-category: "secgate-smard-elt"
